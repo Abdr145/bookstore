@@ -2,28 +2,27 @@ package handlers
 
 import (
 	"bookstore/models"
-	"encoding/json"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 )
 
-var authors []models.Author
-var nextAuthorID = 1
+var authors = make(map[int]models.Author)
+var authorID = 1
 
-func GetAuthors(w http.ResponseWriter, r *http.Request) {
-	json.NewEncoder(w).Encode(authors)
+func GetAuthors(c *gin.Context) {
+	var list []models.Author
+	for _, a := range authors {
+		list = append(list, a)
+	}
+	c.JSON(http.StatusOK, list)
 }
 
-func CreateAuthor(w http.ResponseWriter, r *http.Request) {
-	var author models.Author
-	json.NewDecoder(r.Body).Decode(&author)
-
-	if author.Name == "" {
-		http.Error(w, "Invalid data", http.StatusBadRequest)
-		return
-	}
-	author.ID = nextAuthorID
-	nextAuthorID++
-	authors = append(authors, author)
-
-	json.NewEncoder(w).Encode(author)
+func CreateAuthor(c *gin.Context) {
+	var a models.Author
+	c.BindJSON(&a)
+	a.ID = authorID
+	authorID++
+	authors[a.ID] = a
+	c.JSON(http.StatusCreated, a)
 }
