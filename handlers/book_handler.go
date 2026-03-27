@@ -2,102 +2,67 @@ package handlers
 
 import (
 	"bookstore/models"
-	"encoding/json"
 	"net/http"
 	"strconv"
-	"strings"
+
+	"github.com/gin-gonic/gin"
 )
 
-var books []models.Book
-var nextBookID = 1
+var books = make(map[int]models.Book)
+var nextID = 1
 
-func GetBooks(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-
-	page, _ := strconv.Atoi(query.Get("page"))
-	limit, _ := strconv.Atoi(query.Get("limit"))
-
-	if page <= 0 {
-		page = 1
-	}
-	if limit <= 0 {
-		limit = 5
-	}
-
-	start := (page - 1) * limit
-	end := start + limit
-
-	if start > len(books) {
-		start = len(books)
-	}
-	if end > len(books) {
-		end = len(books)
-	}
-
-	json.NewEncoder(w).Encode(books[start:end])
-}
-func GetBookByID(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/books/")
-	id, _ := strconv.Atoi(idStr)
+func GetBooks(c *gin.Context) {
+	var list []models.Book
 
 	for _, b := range books {
-		if b.ID == id {
-			json.NewEncoder(w).Encode(b)
-			return
-		}
+		list = append(list, b)
 	}
 
-	http.Error(w, "Book not found", http.StatusNotFound)
+	c.JSON(http.StatusOK, list)
 }
-func CreateBook(w http.ResponseWriter, r *http.Request) {
-	var book models.Book
-	json.NewDecoder(r.Body).Decode(&book)
+func CreateBook(c *gin.Context) {
+	var b models.Book
 
-	if book.Title == "" || book.Price < 0 {
-		http.Error(w, "Invalid data", http.StatusBadRequest)
+	if err := c.BindJSON(&b); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	book.ID = nextBookID
-	nextBookID++
-	books = append(books, book)
-	json.NewEncoder(w).Encode(book)
+	b.ID = nextID
+	nextID++
+
+	books[b.ID] = b
+
+	c.JSON(http.StatusCreated, b)
 }
-func UpdateBook(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/books/")
+
+func UpdateBook(c *gin.Context) {
+	idStr := c.Param("id")
 	id, _ := strconv.Atoi(idStr)
 
-	for i, b := range books {
-		if b.ID == id {
-			var updated models.Book
-			json.NewDecoder(r.Body).Decode(&updated)
-
-			if updated.Title == "" || updated.Price < 0 {
-				http.Error(w, "Invalid data", http.StatusBadRequest)
-				return
-			}
-
-			updated.ID = id
-			books[i] = updated
-
-			json.NewEncoder(w).Encode(updated)
-			return
-		}
+	_, ok := books[id]
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
 	}
 
-	http.Error(w, "Book not found", http.StatusNotFound)
+	var updated models.Book
+	c.BindJSON(&updated)
+
+	updated.ID = id
+	books[id] = updated
+
+	c.JSON(http.StatusOK, updated)
 }
-func DeleteBook(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/books/")
+func DeleteBook(c *gin.Context) {
+	idStr := c.Param("id")
 	id, _ := strconv.Atoi(idStr)
 
-	for i, b := range books {
-		if b.ID == id {
-			books = append(books[:i], books[i+1:]...)
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
+	_, ok := books[id]
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
 	}
-
-	http.Error(w, "Book not found", http.StatusNotFound)
+	delete(books, id)
+	c.Status(http.StatusNoContent)
 }
