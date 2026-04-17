@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bookstore/database"
 	"bookstore/models"
 	"net/http"
 	"strconv"
@@ -34,6 +35,24 @@ func CreateBook(c *gin.Context) {
 	books[b.ID] = b
 
 	c.JSON(http.StatusCreated, b)
+}
+
+func GetBookByID(c *gin.Context) {
+	id := c.Param("id")
+
+	var b models.Book
+
+	err := database.DB.QueryRow(
+		"SELECT id, title, author_id, category_id, price FROM books WHERE id=$1",
+		id,
+	).Scan(&b.ID, &b.Title, &b.AuthorID, &b.CategoryID, &b.Price)
+
+	if err != nil {
+		c.JSON(404, gin.H{"error": "book not found"})
+		return
+	}
+
+	c.JSON(200, b)
 }
 
 func UpdateBook(c *gin.Context) {
